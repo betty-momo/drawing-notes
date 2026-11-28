@@ -357,6 +357,22 @@ hide:
     
         </div>
     </section>
+    <section class="home-section home-section--portfolio">
+        <a class="home-portfolio" href="作品集.html">
+            <div class="home-portfolio__copy">
+                <p class="hub-kicker">PORTFOLIO ARCHIVE // 成长记录</p>
+                <h2>作品集 · 从第一张图到现在</h2>
+                <p>按时间线放了每一张画的用时、背景和当时的复盘心得，记录一步步走过来的痕迹。</p>
+                <span class="home-portfolio__cta">翻看全部作品</span>
+            </div>
+            <div class="home-portfolio__strip" aria-hidden="true">
+                <img src="img/空集生日path胸像（作品）.png" alt="">
+                <img src="img/菲奥娜洛璃（作品）.png" alt="">
+                <img src="img/菲奥娜·伯克利（作品）.png" alt="">
+            </div>
+        </a>
+    </section>
+
     <section class="home-section home-section--preflight">
         <div class="section-heading">
             <p class="section-eyebrow">PRE-DRAW CHECK</p>

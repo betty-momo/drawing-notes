@@ -278,9 +278,90 @@
       search.addEventListener("input", keepSearchInline, true);
       keepSearchInline();
       search.insertAdjacentElement("afterend", actions);
+      mountQuickSearch(search);
     } else {
       header.append(actions);
     }
+  };
+
+  let searchIndexPromise = null;
+  const loadSearchDocs = () => {
+    if (!searchIndexPromise) {
+      searchIndexPromise = fetch(`${pageBase()}search/search_index.json`)
+        .then((r) => (r.ok ? r.json() : { docs: [] }))
+        .then((d) => (Array.isArray(d?.docs) ? d.docs : []))
+        .catch(() => []);
+    }
+    return searchIndexPromise;
+  };
+
+  const mountQuickSearch = (search) => {
+    if (!search || search.dataset.quickBound) return;
+    search.dataset.quickBound = "1";
+    const input = search.querySelector(".md-search__input");
+    if (!input) return;
+    const drop = document.createElement("div");
+    drop.className = "neo-search-drop";
+    drop.hidden = true;
+    search.appendChild(drop);
+
+    let activeIdx = -1;
+    const close = () => { drop.hidden = true; activeIdx = -1; };
+    const esc = (s) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+    const render = async () => {
+      const q = input.value.trim().toLowerCase();
+      if (!q) { close(); return; }
+      const docs = await loadSearchDocs();
+      if (input.value.trim().toLowerCase() !== q) return;
+      const tokens = q.split(/\s+/).filter(Boolean);
+      const hits = [];
+      for (const d of docs) {
+        const title = (d.title || "").replace(/<[^>]+>/g, "").trim();
+        const text = (d.text || "").replace(/<[^>]+>/g, " ").replace(/&[a-z#0-9]+;/gi, " ").replace(/\s+/g, " ").trim();
+        const tl = title.toLowerCase();
+        const xl = text.toLowerCase();
+        if (!tokens.every((t) => tl.includes(t) || xl.includes(t))) continue;
+        const score = (tl === q ? 80 : 0) + (tl.includes(q) ? 30 : 0) + (!d.location.includes("#") ? 10 : 0);
+        hits.push({ d, title, text, score });
+      }
+      hits.sort((a, b) => b.score - a.score);
+      const top = hits.slice(0, 8);
+      activeIdx = -1;
+      if (!top.length) {
+        drop.innerHTML = `<p class="neo-search-empty">没找到「${esc(input.value.trim())}」相关的笔记</p>`;
+        drop.hidden = false;
+        return;
+      }
+      drop.replaceChildren(...top.map(({ d, title, text }) => {
+        const a = document.createElement("a");
+        a.className = "neo-search-hit";
+        a.href = `${pageBase()}${d.location}`;
+        const pos = text.toLowerCase().indexOf(tokens[0]);
+        const snip = pos >= 0 ? text.slice(Math.max(0, pos - 14), pos + 54) : text.slice(0, 62);
+        const loc = decodeURIComponent(d.location.split("#")[0]).replace(/\.html$/, "");
+        a.innerHTML = `<span>${esc(loc)}</span><strong>${esc(title || loc)}</strong>${snip ? `<small>${esc(snip)}</small>` : ""}`;
+        a.addEventListener("click", close);
+        return a;
+      }));
+      drop.hidden = false;
+    };
+
+    input.addEventListener("focus", () => { loadSearchDocs(); if (input.value.trim()) render(); });
+    input.addEventListener("input", render);
+    input.addEventListener("keydown", (e) => {
+      const items = Array.from(drop.querySelectorAll(".neo-search-hit"));
+      if (e.key === "Escape") { close(); input.blur(); }
+      else if (!drop.hidden && items.length && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
+        e.preventDefault();
+        activeIdx = (activeIdx + (e.key === "ArrowDown" ? 1 : items.length - 1)) % items.length;
+        items.forEach((el, i) => el.classList.toggle("is-active", i === activeIdx));
+      } else if (!drop.hidden && e.key === "Enter" && items[activeIdx]) {
+        e.preventDefault();
+        items[activeIdx].click();
+      }
+    });
+    document.addEventListener("click", (e) => { if (!search.contains(e.target)) close(); });
   };
 
   const setText = (root, selector, value) => {
@@ -493,6 +574,35 @@
     root.dataset.previewReady = "true";
   };
 
+    const openPortfolioLightbox = (card) => {
+    const src = card.getAttribute("href") || card.querySelector(".portfolio-art img")?.src;
+    if (!src || src === "#") return;
+    document.querySelectorAll(".pf-lightbox").forEach((el) => el.remove());
+    const box = document.createElement("div");
+    box.className = "pf-lightbox";
+    box.setAttribute("role", "dialog");
+    box.setAttribute("aria-label", "作品大图预览");
+    const title = card.querySelector("h3")?.textContent || "";
+    box.innerHTML = `<img alt=""><span>${title} · 点击任意处关闭</span>`;
+    box.querySelector("img").src = src;
+    const close = () => { box.remove(); document.removeEventListener("keydown", onKey); };
+    const onKey = (e) => { if (e.key === "Escape") close(); };
+    box.addEventListener("click", close);
+    document.addEventListener("keydown", onKey);
+    document.body.appendChild(box);
+  };
+
+  if (!window.__pfKeysBound) {
+    window.__pfKeysBound = true;
+    document.addEventListener("keydown", (e) => {
+      if (e.target.matches?.("input, textarea") || document.querySelector(".pf-lightbox")) return;
+      if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+      const nav = document.querySelector(".portfolio-showcase .portfolio-nav");
+      if (!nav) return;
+      nav.querySelector(`[data-pf-step="${e.key === "ArrowLeft" ? -1 : 1}"]`)?.click();
+    });
+  }
+
   const mountPreviewSwitchers = () => {
     document.querySelectorAll(".hub-map").forEach((root) => {
       bindPreviewSwitcher(root, ".hub-map__nav a", ".hub-map__visual", (stage, target, item) => {
@@ -536,6 +646,31 @@
     });
 
     document.querySelectorAll(".portfolio-showcase").forEach((root) => {
+      const links = Array.from(root.querySelectorAll(".portfolio-roster a"));
+      const card = root.querySelector(".portfolio-card");
+      if (card && links.length && !card.querySelector(".portfolio-nav")) {
+        const nav = document.createElement("div");
+        nav.className = "portfolio-nav";
+        nav.innerHTML = `<button type="button" data-pf-step="-1" aria-label="上一幅">← 上一幅</button>` +
+          `<span data-pf-pos>01 / ${String(links.length).padStart(2, "0")}</span>` +
+          `<button type="button" data-pf-step="1" aria-label="下一幅">下一幅 →</button>`;
+        card.querySelector(".portfolio-card__copy")?.appendChild(nav);
+        nav.addEventListener("click", (ev) => {
+          const btn = ev.target.closest("[data-pf-step]");
+          if (!btn) return;
+          ev.preventDefault();
+          ev.stopPropagation();
+          const cur = links.findIndex((l) => l.classList.contains("is-active"));
+          const next = (cur + Number(btn.dataset.pfStep) + links.length) % links.length;
+          links[next].click();
+          links[next].scrollIntoView({ block: "nearest", inline: "nearest", behavior: "smooth" });
+        });
+        card.addEventListener("click", (ev) => {
+          if (ev.target.closest(".portfolio-nav")) return;
+          ev.preventDefault();
+          openPortfolioLightbox(card);
+        });
+      }
       bindPreviewSwitcher(root, ".portfolio-roster a", ".portfolio-card", (_stage, target, item) => {
         setImage(target.querySelector(".portfolio-art img"), item);
         setText(target, ".hub-kicker", item.dataset.previewKicker);
@@ -549,7 +684,18 @@
         if (item.dataset.previewAccent) {
           target.style.setProperty("--portfolio-accent", item.dataset.previewAccent);
         }
+        const idx = links.indexOf(item);
+        const pos = target.querySelector("[data-pf-pos]");
+        if (pos && idx >= 0) pos.textContent = `${String(idx + 1).padStart(2, "0")} / ${String(links.length).padStart(2, "0")}`;
       }, { activateOnHover: false, activateOnFocus: false });
+      // Default to the newest piece (or URL hash if specified) on initial mount
+      if (!root.dataset.initialPicked && links.length) {
+        root.dataset.initialPicked = "1";
+        const hashLink = location.hash && links.find((l) => l.getAttribute("href") === location.hash);
+        const pick = hashLink || links[links.length - 1];
+        pick.click();
+        requestAnimationFrame(() => pick.scrollIntoView({ block: "nearest", inline: "center" }));
+      }
     });
   };
 
@@ -854,6 +1000,9 @@
     runMount("article enhancements", mountArticleEnhancements);
     runMount("hero parallax", mountHeroParallax);
     runMount("preflight", mountPreflight);
+    document.querySelectorAll(".pf-lightbox").forEach((el) => el.remove());
+    const pfBtn = document.querySelector(".neo-action--portfolio");
+    if (pfBtn) pfBtn.classList.toggle("is-current", decodeURIComponent(location.pathname).endsWith("作品集.html"));
   };
 
   window.setTimeout(mountAll, 0);
