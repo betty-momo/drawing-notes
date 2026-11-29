@@ -603,6 +603,17 @@
     });
   }
 
+  const renderBulletPoints = (listEl, raw) => {
+    if (!listEl || !raw) return;
+    const pts = raw.split("|").map((s) => s.trim()).filter(Boolean);
+    if (!pts.length) return;
+    listEl.replaceChildren(...pts.map((txt) => {
+      const li = document.createElement("li");
+      li.textContent = txt;
+      return li;
+    }));
+  };
+
   const mountPreviewSwitchers = () => {
     document.querySelectorAll(".hub-map").forEach((root) => {
       bindPreviewSwitcher(root, ".hub-map__nav a", ".hub-map__visual", (stage, target, item) => {
@@ -611,26 +622,72 @@
         setText(target, "strong", item.dataset.previewTitle);
         setText(target, "small", item.dataset.previewDesc);
         setText(stage, ".hub-map__brief h3", item.dataset.briefTitle);
-        setText(stage, ".hub-map__brief p:last-child", item.dataset.briefDesc);
+        setText(stage, ".hub-map__brief-desc, .hub-map__brief p:last-of-type", item.dataset.briefDesc);
+        renderBulletPoints(stage.querySelector(".hub-map__points"), item.dataset.briefPoints);
+        const accent = item.dataset.previewAccent || "#47e8ff";
+        target.style.setProperty("--pillar-accent", accent);
+        stage.querySelector(".hub-map__brief")?.style.setProperty("--pillar-accent", accent);
       });
     });
 
     document.querySelectorAll(".topic-showcase").forEach((root) => {
       bindPreviewSwitcher(root, ".topic-rail a", ".topic-feature", (_stage, target, item) => {
+        const href = item.getAttribute("href") || "#";
         setImage(target.querySelector("img"), item);
         setText(target, ".hub-kicker", item.dataset.previewKicker);
         setText(target, "h3", item.dataset.previewTitle);
-        setText(target, ".topic-feature__copy p:not(.hub-kicker)", item.dataset.previewDesc);
+        setText(target, ".topic-feature__desc, .topic-feature__copy p:not(.hub-kicker)", item.dataset.previewDesc);
+        renderBulletPoints(target.querySelector(".topic-feature__points"), item.dataset.previewPoints);
+        target.querySelector(".topic-feature__cta")?.setAttribute("href", href);
+        target.querySelector(".topic-feature__media")?.setAttribute("href", href);
+        if (item.dataset.previewAccent) target.style.setProperty("--topic-accent", item.dataset.previewAccent);
       });
     });
 
     document.querySelectorAll(".process-showcase").forEach((root) => {
+      const links = Array.from(root.querySelectorAll(".process-switch a"));
+      const meterBtns = Array.from(root.querySelectorAll(".process-meter [data-phase]"));
+      const syncPhase = (phase) => {
+        if (!phase) return;
+        meterBtns.forEach((b) => b.classList.toggle("is-active", b.dataset.phase === phase));
+      };
       bindPreviewSwitcher(root, ".process-switch a", ".process-focus", (_stage, target, item) => {
+        const href = item.getAttribute("href") || "#";
         setImage(target.querySelector("img"), item);
         setText(target, ".hub-kicker", item.dataset.previewKicker);
         setText(target, "h3", item.dataset.previewTitle);
-        setText(target, ".process-focus__copy p:not(.hub-kicker)", item.dataset.previewDesc);
+        setText(target, ".process-focus__desc, .process-focus__copy p:not(.hub-kicker)", item.dataset.previewDesc);
+        renderBulletPoints(target.querySelector(".process-focus__points"), item.dataset.previewPoints);
+        target.querySelector(".process-focus__cta")?.setAttribute("href", href);
+        target.querySelector(".process-focus__media")?.setAttribute("href", href);
+        if (item.dataset.phase) {
+          target.dataset.phase = item.dataset.phase;
+          syncPhase(item.dataset.phase);
+        }
+        const idx = links.indexOf(item);
+        if (idx >= 0) target.style.setProperty("--proc-idx", String(idx + 1));
       });
+      if (!root.dataset.procControlsBound && links.length) {
+        root.dataset.procControlsBound = "1";
+        meterBtns.forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const stepIdx = Number(btn.dataset.jumpStep || 0);
+            const targetLink = links[stepIdx];
+            if (targetLink) {
+              targetLink.dispatchEvent(new Event("mouseenter"));
+              targetLink.scrollIntoView({ block: "nearest", behavior: "smooth" });
+            }
+          });
+        });
+        root.querySelectorAll("[data-proc-step]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const cur = Math.max(0, links.findIndex((l) => l.classList.contains("is-active")));
+            const next = (cur + Number(btn.dataset.procStep) + links.length) % links.length;
+            links[next].dispatchEvent(new Event("mouseenter"));
+            links[next].scrollIntoView({ block: "nearest", behavior: "smooth" });
+          });
+        });
+      }
     });
 
     document.querySelectorAll(".course-showcase").forEach((root) => {
@@ -708,6 +765,39 @@
   };
 
   const ARTICLE_STEPS = ["起草", "勾线", "固有色", "二分", "三分", "闭塞", "灰面", "高光", "反光", "塑造", "光源衰减"];
+  const FOUNDATION_PAGES = [
+    { id: "人体知识", title: "人体知识", num: "01", accent: "#47e8ff" },
+    { id: "场景知识", title: "场景知识", num: "02", accent: "#ff4f9a" },
+    { id: "色彩知识", title: "色彩知识", num: "03", accent: "#f5d55f" },
+  ];
+  const TOPIC_PAGES = [
+    { id: "眼睛塑造", title: "眼睛塑造", num: "01", accent: "#47e8ff" },
+    { id: "头发塑造", title: "头发塑造", num: "02", accent: "#9b7bff" },
+    { id: "皮肤塑造", title: "皮肤塑造", num: "03", accent: "#ff4f9a" },
+    { id: "衣褶", title: "衣褶刻画", num: "04", accent: "#f5d55f" },
+    { id: "泳装衣褶", title: "泳装衣褶", num: "05", accent: "#5fe6b9" },
+  ];
+  const PAGE_COVERS = {
+    "人体知识": "img/人体动线.png",
+    "场景知识": "img/两点透视.png",
+    "色彩知识": "img/莉莉的白色.png",
+    "眼睛塑造": "img/眼睛.png",
+    "头发塑造": "img/螳螂鬓.png",
+    "皮肤塑造": "img/圣诞快乐，莉莉（作品）.png",
+    "衣褶": "img/菲奥娜·伯克利（作品）.png",
+    "泳装衣褶": "img/菲奥娜洛璃（作品）.png",
+    "起草": "img/火柴人.jpg",
+    "勾线": "img/概括过程1.png",
+    "固有色": "img/色相.png",
+    "二分": "img/概括过程2.png",
+    "三分": "img/概括过程3.png",
+    "闭塞": "img/典型曲面.png",
+    "灰面": "img/球柱方锥.png",
+    "高光": "img/眼睛.png",
+    "反光": "img/艾妮斯虚晓流光.png",
+    "塑造": "img/体块概括.png",
+    "光源衰减": "img/空集生日path胸像（作品）.png",
+  };
 
   const getArticleRoot = () => {
     const inner = document.querySelector(".md-content__inner");
@@ -722,7 +812,6 @@
   };
 
   const mountArticleEnhancements = () => {
-    // Instant navigation keeps <body>: clear widgets left over from the previous page.
     document.querySelectorAll(".back-to-hub, .toc-dock, .read-progress").forEach((el) => el.remove());
     if (window.__articleScroll) {
       window.removeEventListener("scroll", window.__articleScroll);
@@ -737,44 +826,82 @@
     const page = (path.match(/([^/]+)\.html$/) || [])[1] || "";
     const h1 = inner.querySelector(":scope > h1");
 
-    // 1. Hero: category kicker, page cover, step progress, meta strip
+    // 1. Hero: category kicker, curated cover fallback, step progress, meta strip, and sibling switcher
     let hub = null;
     let kicker = "NOTE FILE";
+    let siblings = null;
     if (path.includes("/流程/")) {
       const i = ARTICLE_STEPS.indexOf(page);
       kicker = i >= 0 ? `PROCESS · STEP ${String(i + 1).padStart(2, "0")} / ${ARTICLE_STEPS.length}` : "PROCESS";
       if (h1 && i >= 0) h1.style.setProperty("--step-p", `${(((i + 1) / ARTICLE_STEPS.length) * 100).toFixed(2)}%`);
       hub = { label: "绘画流程", href: "../绘画流程.html" };
+      siblings = {
+        kind: "process",
+        items: ARTICLE_STEPS.map((s, idx) => ({
+          num: String(idx + 1).padStart(2, "0"),
+          title: s,
+          href: `${s}.html`,
+          active: s === page,
+        })),
+      };
     } else if (path.includes("/专题/")) {
-      kicker = "DETAIL · 专题深入";
+      const tIdx = TOPIC_PAGES.findIndex((t) => t.id === page);
+      kicker = tIdx >= 0 ? `DETAIL · TOPIC ${TOPIC_PAGES[tIdx].num} / 05` : "DETAIL · 专题深入";
+      if (h1 && tIdx >= 0) h1.style.setProperty("--hero-accent", TOPIC_PAGES[tIdx].accent);
       hub = { label: "专题深入", href: "../专题深入.html" };
+      siblings = {
+        kind: "topics",
+        items: TOPIC_PAGES.map((t) => ({
+          num: t.num,
+          title: t.title,
+          href: `${t.id}.html`,
+          active: t.id === page,
+          accent: t.accent,
+        })),
+      };
     } else if (/(人体|场景|色彩)知识/.test(page)) {
-      kicker = "FOUNDATION · 基础知识";
+      const fIdx = FOUNDATION_PAGES.findIndex((f) => f.id === page);
+      kicker = fIdx >= 0 ? `FOUNDATION · AXIS ${FOUNDATION_PAGES[fIdx].num} / 03` : "FOUNDATION · 基础知识";
+      if (h1 && fIdx >= 0) h1.style.setProperty("--hero-accent", FOUNDATION_PAGES[fIdx].accent);
       hub = { label: "基础知识", href: "基础知识.html" };
+      siblings = {
+        kind: "foundation",
+        items: FOUNDATION_PAGES.map((f) => ({
+          num: f.num,
+          title: f.title,
+          href: `${f.id}.html`,
+          active: f.id === page,
+          accent: f.accent,
+        })),
+      };
     }
 
     if (h1) {
       h1.dataset.kicker = kicker;
-      const cover = inner.querySelector("img:not(.no-zoom)");
-      if (cover && cover.src) h1.style.setProperty("--hero-img", `url("${cover.src}")`);
+      const inlineCover = inner.querySelector("img:not(.no-zoom)");
+      const mappedCover = PAGE_COVERS[page] ? playerAssetPath(PAGE_COVERS[page]) : "";
+      const coverUrl = (inlineCover && inlineCover.src) || mappedCover;
+      if (coverUrl) h1.style.setProperty("--hero-img", `url("${coverUrl}")`);
 
-      inner.querySelectorAll(":scope > .article-meta").forEach((el) => el.remove());
+      inner.querySelectorAll(":scope > .article-meta, :scope > .article-siblings").forEach((el) => el.remove());
       const sections = inner.querySelectorAll(":scope > h2, :scope > h1:not(:first-of-type)").length;
       const images = inner.querySelectorAll("img").length;
       const chars = (inner.textContent || "").replace(/\s/g, "").length;
       const minutes = Math.max(1, Math.round(chars / 450));
       const meta = document.createElement("div");
       meta.className = "article-meta";
-      [["章节", String(sections)], ["配图", images ? String(images) : ""], ["阅读", `约 ${minutes} 分钟`]].filter(([, v]) => v && v !== "0").forEach(([k, v]) => {
-        const item = document.createElement("span");
-        item.className = "article-meta__item";
-        const em = document.createElement("em");
-        const b = document.createElement("b");
-        em.textContent = k;
-        b.textContent = v;
-        item.append(em, b);
-        meta.append(item);
-      });
+      [["章节", sections ? String(sections) : ""], ["配图", images ? String(images) : ""], ["阅读", `约 ${minutes} 分钟`]]
+        .filter(([, v]) => v && v !== "0")
+        .forEach(([k, v]) => {
+          const item = document.createElement("span");
+          item.className = "article-meta__item";
+          const em = document.createElement("em");
+          const b = document.createElement("b");
+          em.textContent = k;
+          b.textContent = v;
+          item.append(em, b);
+          meta.append(item);
+        });
       if (hub) {
         const a = document.createElement("a");
         a.className = "article-meta__hub";
@@ -783,14 +910,47 @@
         meta.append(a);
       }
       h1.after(meta);
+
+      if (siblings && siblings.items.length) {
+        const bar = document.createElement("nav");
+        bar.className = `article-siblings article-siblings--${siblings.kind}`;
+        bar.setAttribute("aria-label", "同板块快速切换");
+        siblings.items.forEach((it) => {
+          const a = document.createElement("a");
+          a.href = it.href;
+          if (it.active) a.classList.add("is-active");
+          if (it.accent) a.style.setProperty("--sib-accent", it.accent);
+          a.innerHTML = `<span>${it.num}</span><strong>${it.title}</strong>`;
+          bar.append(a);
+        });
+        meta.after(bar);
+        const activeSib = bar.querySelector(".is-active");
+        if (activeSib) {
+          requestAnimationFrame(() => activeSib.scrollIntoView({ block: "nearest", inline: "center" }));
+        }
+      }
     }
+
+    // 1b. Smart section tone badges (warning / principle / check) without touching user markdown
+    inner.querySelectorAll(":scope > h2, :scope > h3").forEach((h) => {
+      const txt = headingText(h);
+      if (/(避坑|注意|常见错误|常见问题|难点|禁忌)/.test(txt)) {
+        h.dataset.tone = "warn";
+        const next = h.nextElementSibling;
+        if (next && (next.tagName === "UL" || next.tagName === "OL")) next.dataset.tone = "warn";
+      } else if (/(核心|原则|检查|总结|取舍|要点)/.test(txt)) {
+        h.dataset.tone = "key";
+        const next = h.nextElementSibling;
+        if (next && (next.tagName === "UL" || next.tagName === "OL")) next.dataset.tone = "key";
+      }
+    });
 
     // 2. Scroll reveal
     if (window.IntersectionObserver) {
-      const sel = ":scope > p, :scope > ul, :scope > ol, :scope > h2, :scope > h3, :scope > h1:not(:first-of-type), " +
+      const sel = ":scope > p, :scope > ul, :scope > ol, :scope > table, :scope > h2, :scope > h3, :scope > h1:not(:first-of-type), " +
         ":scope > blockquote, :scope > .tip-card, :scope > .warning-card, :scope > .note-card, " +
-        ":scope > .compare-split, :scope > .step-flow, :scope > div";
-      const els = Array.from(inner.querySelectorAll(sel)).filter((el) => !el.classList.contains("article-meta"));
+        ":scope > .compare-split, :scope > .step-flow, :scope > div:not(.article-meta)";
+      const els = Array.from(inner.querySelectorAll(sel));
       const obs = new IntersectionObserver((entries) => {
         entries.forEach((e) => {
           if (e.isIntersecting) {
@@ -822,7 +982,7 @@
       }
     }
 
-    // 4. Back-to-hub floating button (appears after scrolling past the hero)
+    // 4. Back-to-hub floating button
     if (hub) {
       const btn = document.createElement("a");
       btn.className = "back-to-hub";
@@ -845,7 +1005,7 @@
     const heads = Array.from(inner.querySelectorAll(":scope > h1:not(:first-of-type), :scope > h2, :scope > h3")).filter((h) => h.id);
     const links = [];
     let panel = null;
-    if (heads.length >= 3) {
+    if (heads.length >= 2) {
       const dock = document.createElement("nav");
       dock.className = "toc-dock";
       dock.setAttribute("aria-label", "本页目录");
@@ -993,16 +1153,61 @@
     });
   };
 
+  const syncNavigationChrome = () => {
+    const pfHref = `${pageBase()}作品集.html`;
+    const isPortfolio = decodeURIComponent(location.pathname).endsWith("作品集.html");
+    const pfBtn = document.querySelector(".neo-action--portfolio");
+    if (pfBtn) {
+      pfBtn.href = pfHref;
+      pfBtn.classList.toggle("is-current", isPortfolio);
+    }
+    const drawer = document.getElementById("__drawer");
+    if (drawer) drawer.checked = false;
+    const navList = document.querySelector(".md-nav--primary > .md-nav__list");
+    if (navList) {
+      let pfItem = navList.querySelector(".md-nav__item--portfolio");
+      if (!pfItem) {
+        pfItem = document.createElement("li");
+        pfItem.className = "md-nav__item md-nav__item--portfolio";
+        const a = document.createElement("a");
+        a.className = "md-nav__link";
+        a.textContent = "作品集";
+        pfItem.append(a);
+        navList.append(pfItem);
+      }
+      const a = pfItem.querySelector("a");
+      if (a) {
+        a.href = pfHref;
+        a.classList.toggle("md-nav__link--active", isPortfolio);
+      }
+      if (!navList.dataset.drawerCloseBound) {
+        navList.dataset.drawerCloseBound = "1";
+        navList.addEventListener("click", (ev) => {
+          const link = ev.target.closest("a.md-nav__link");
+          if (link && link.getAttribute("href") && drawer) drawer.checked = false;
+        });
+      }
+    }
+    if (!window.__drawerResizeBound) {
+      window.__drawerResizeBound = true;
+      window.addEventListener("resize", () => {
+        if (window.matchMedia("(min-width: 52em)").matches) {
+          const d = document.getElementById("__drawer");
+          if (d && d.checked) d.checked = false;
+        }
+      });
+    }
+  };
+
   const mountAll = () => {
     runMount("header actions", mountHeaderActions);
+    runMount("nav chrome", syncNavigationChrome);
     runMount("data sections", mountDataSections);
     runMount("preview switchers", mountPreviewSwitchers);
     runMount("article enhancements", mountArticleEnhancements);
     runMount("hero parallax", mountHeroParallax);
     runMount("preflight", mountPreflight);
     document.querySelectorAll(".pf-lightbox").forEach((el) => el.remove());
-    const pfBtn = document.querySelector(".neo-action--portfolio");
-    if (pfBtn) pfBtn.classList.toggle("is-current", decodeURIComponent(location.pathname).endsWith("作品集.html"));
   };
 
   window.setTimeout(mountAll, 0);
